@@ -19,8 +19,10 @@ const images = [
 
 const scenes = [
     {
+        hero: true, // Marker for front one
         title: "Beauty by Chloe",
-        subtitle: "A Sanctuary of Luxury & Wellness",
+        subtitle: "A Sanctuary of Luxury",
+        uniqueText: "Immerse yourself. Scroll slowly to step inside the ultimate beauty and wellness retreat.",
     },
     {
         title: "The Reception",
@@ -71,66 +73,73 @@ export default function ScrollExperience() {
                     trigger: containerRef.current,
                     start: "top top",
                     end: "+=700%", // 100vh for each of the 7 scenes
-                    scrub: 1, // Smooth scrub
+                    scrub: 0, // Set to 0 for literal perfect sync (no delay/momentum trail) - "going with the video seamlessly"
                     pin: true,
                     anticipatePin: 1,
                 },
             });
 
-            // Initially hide all but the first image
+            // Z-index trick: first image on top, last image on bottom
+            // Initialize states to make sure no flashes
             imagesRef.current.forEach((img, i) => {
-                if (img) {
-                    gsap.set(img, { opacity: i === 0 ? 1 : 0, scale: i === 0 ? 1 : 1.2 });
-                }
+                if (img) gsap.set(img, {
+                    opacity: i === 0 ? 1 : 0, // initially hide others
+                    scale: 1,
+                    transformOrigin: "center center"
+                });
             });
 
-            // Build the timeline sequence
             for (let i = 0; i < images.length; i++) {
-                // Create a label for each scene so timing is perfectly synced
-                const sceneLabel = `scene${i}`;
-                tl.addLabel(sceneLabel, i); // Add label at timeline absolute time (0, 1, 2...)
+                const sceneStart = i;      // time in timeline
+                const sceneEnd = i + 1;    // time when scene is perfectly done zooming
 
-                // UI Panel Animation
+                // --- UI Panel Animation ---
                 if (uiPanelsRef.current[i]) {
                     gsap.set(uiPanelsRef.current[i], { opacity: 0, y: 50 });
-                    // Fade in UI panel
+                    // Fade in UI panel quickly at start of scene
                     tl.to(
                         uiPanelsRef.current[i],
                         { opacity: 1, y: 0, duration: 0.2, ease: "power2.out" },
-                        sceneLabel + "+=0.1"
+                        sceneStart + 0.1
                     );
-                    // Fade out UI panel before the next scene starts (unless it's the last scene)
+                    // Fade out UI panel before the next scene starts (unless last)
                     if (i !== images.length - 1) {
                         tl.to(
                             uiPanelsRef.current[i],
                             { opacity: 0, y: -50, duration: 0.2, ease: "power2.in" },
-                            sceneLabel + "+=0.8"
+                            sceneStart + 0.8
                         );
                     }
                 }
 
-                // Image Transition (skip for the first image entering, as it's already there)
-                if (i > 0) {
-                    const prevImg = imagesRef.current[i - 1];
-                    const currImg = imagesRef.current[i];
+                // --- Image Zoom & Hard Cut (NO FADE!) ---
+                const currentImg = imagesRef.current[i];
+                const nextImg = imagesRef.current[i + 1];
 
-                    // Zoom in and fade out the previous image
-                    if (prevImg) {
-                        tl.to(
-                            prevImg,
-                            { scale: 2.5, opacity: 0, duration: 0.5, ease: "power1.inOut" },
-                            sceneLabel + "-=0.2" // Overlap slightly with previous scene ending
-                        );
-                    }
+                if (currentImg && i < images.length - 1) {
+                    // 1. Current Image scales from 1x to a massively zoomed 3.5x over the entire section
+                    tl.to(
+                        currentImg,
+                        { scale: 3.5, ease: "power1.inOut", duration: 1 },
+                        sceneStart
+                    );
 
-                    // Zoom in slightly and fade in the current image
-                    if (currImg) {
-                        tl.to(
-                            currImg,
-                            { scale: 1, opacity: 1, duration: 0.5, ease: "power1.inOut" },
-                            sceneLabel + "-=0.2"
-                        );
-                    }
+                    // EXACTLY at sceneEnd, abruptly hide it (NO FADE!)
+                    tl.set(currentImg, { opacity: 0 }, sceneEnd);
+                }
+
+                if (nextImg) {
+                    // 2. Next Image instantly becomes visible beneath it at scale 1 perfectly timed
+                    tl.set(nextImg, { opacity: 1 }, sceneStart);
+                }
+
+                if (i === images.length - 1 && currentImg) {
+                    // Simply slowly zoom the last image forever so the effect doesn't abruptly stop
+                    tl.to(
+                        currentImg,
+                        { scale: 1.2, ease: "none", duration: 1 },
+                        sceneStart
+                    );
                 }
             }
         }, containerRef);
@@ -150,14 +159,15 @@ export default function ScrollExperience() {
                     src={src}
                     alt={`Scene ${idx + 1}`}
                     className="absolute inset-0 w-full h-full object-cover object-center pointer-events-none origin-center will-change-[transform,opacity]"
+                    style={{ zIndex: images.length - idx }}
                 />
             ))}
 
             {/* Dark Gradient Overlay for text readability */}
-            <div className="absolute inset-0 bg-black/40 pointer-events-none" />
+            <div className="absolute inset-0 bg-black/50 pointer-events-none z-[10]" />
 
             {/* UI Panels Layered on Top */}
-            <div className="absolute inset-0 pointer-events-none">
+            <div className="absolute inset-0 pointer-events-none z-[20]">
                 {scenes.map((scene, idx) => (
                     <div
                         key={idx}
@@ -166,9 +176,24 @@ export default function ScrollExperience() {
                         }}
                         className="absolute inset-0 flex items-center justify-center p-6 sm:p-12 opacity-0"
                     >
-                        {scene.service ? (
+                        {scene.hero ? (
+                            // Unique text block for the front photo
+                            <div className="pointer-events-auto flex flex-col items-center text-center max-w-4xl">
+                                <h1 className="font-cinzel text-5xl md:text-7xl lg:text-9xl mb-4 text-amber-50 drop-shadow-[0_4px_24px_rgba(0,0,0,0.9)] scale-110">
+                                    {scene.title}
+                                </h1>
+                                <p className="text-xl md:text-3xl font-outfit text-amber-200/90 tracking-widest uppercase mb-12 drop-shadow-[0_2px_8px_rgba(0,0,0,0.8)]">
+                                    {scene.subtitle}
+                                </p>
+                                <div className="max-w-md border border-white/20 p-6 rounded-2xl bg-black/40 backdrop-blur-md shadow-2xl">
+                                    <p className="font-light text-sm md:text-base text-gray-200 leading-relaxed italic">
+                                        {scene.uniqueText}
+                                    </p>
+                                </div>
+                            </div>
+                        ) : scene.service ? (
                             // Service pop-up card
-                            <div className="pointer-events-auto bg-black/40 backdrop-blur-2xl border border-white/10 p-8 md:p-12 rounded-3xl shadow-2xl max-w-xl w-full text-center flex flex-col items-center">
+                            <div className="pointer-events-auto bg-black/50 backdrop-blur-2xl border border-white/10 p-8 md:p-12 rounded-3xl shadow-2xl max-w-xl w-full text-center flex flex-col items-center">
                                 <div className="w-12 h-1 bg-amber-200/50 mb-8 rounded-full" />
                                 <h2 className="font-cinzel text-3xl md:text-5xl text-amber-50 mb-4 drop-shadow-lg">
                                     {scene.service}
